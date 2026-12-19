@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "ai-widget",
+  "name": "DS 小爱",
+  "version": "0.1.0",
+  "description": "PadDesk 主页 AI 小部件：流式对话、人格、长期记忆、语音入口，兼容 OpenAI 接口",
+  "type": "web",
+  "entry": "index.html",
+  "icon": "AI",
+  "accent": "#4dd0e1",
+  "order": 5,
+  "permissions": [
+    "core.ui.window",
+    "core.ui.fullscreen",
+    "core.config.read",
+    "core.config.write",
+    "core.storage.module",
+    "core.net.lan",
+    "core.net.internet",
+    "core.media.microphone",
+    "core.media.playback"
+  ],
+  "network": {
+    "allowLocalhost": true,
+    "allowLan": true,
+    "allowInternet": true,
+    "hosts": ["*"],
+    "ports": [],
+    "protocols": ["http", "https"]
+  },
+  "ui": {
+    "defaultMode": "widget",
+    "orientation": "any",
+    "widget": {
+      "w": 2,
+      "h": 2,
+      "expandable": true,
+      "refresh": 0
+    }
+  }
+}

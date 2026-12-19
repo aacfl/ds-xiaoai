@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>DS 小爱</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <!-- 主页小部件模式 -->
+  <section id="widget-view" class="widget-view">
+    <div class="w-head">
+      <div class="w-title"><span id="w-dot" class="dot idle"></span><span>DS 小爱</span></div>
+      <div class="w-actions">
+        <button id="w-new" class="icon-btn" title="新对话" type="button">＋</button>
+        <button id="w-settings" class="icon-btn" title="设置" type="button">⚙</button>
+      </div>
+    </div>
+    <div id="w-reply" class="w-reply">点下面输入，或点麦克风说话</div>
+    <div class="w-compose">
+      <button id="w-mic" class="icon-btn mic" title="说话" type="button">🎤</button>
+      <input id="w-input" type="text" placeholder="问点什么…" autocomplete="off">
+      <button id="w-send" class="send-btn" title="发送" type="button">发送</button>
+    </div>
+  </section>
+
+  <!-- 全屏聊天模式 -->
+  <section id="full-view" class="full-view">
+    <header class="f-head">
+      <div class="f-brand">
+        <span id="f-dot" class="dot idle"></span>
+        <span class="f-name">DS 小爱</span>
+        <span id="f-model" class="chip">未配置</span>
+      </div>
+      <div class="f-actions">
+        <select id="conv-select" class="conv-select" title="会话"></select>
+        <button id="f-new" class="ghost" type="button">新对话</button>
+        <button id="f-memory" class="ghost" type="button">记忆</button>
+        <button id="f-settings" class="ghost" type="button">设置</button>
+      </div>
+    </header>
+    <main id="messages" class="messages"></main>
+    <footer class="f-foot">
+      <div id="f-stats" class="stats-line"></div>
+      <div class="f-compose">
+        <button id="f-mic" class="icon-btn mic" title="说话" type="button">🎤</button>
+        <textarea id="f-input" rows="1" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
+        <button id="f-stop" class="ghost hidden" type="button">停止</button>
+        <button id="f-send" class="send-btn" type="button">发送</button>
+      </div>
+    </footer>
+  </section>
+
+  <!-- 设置/记忆弹窗 -->
+  <div id="modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div id="modal-title">设置</div>
+        <button id="modal-close" class="icon-btn" type="button">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div class="modal-foot">
+        <button id="modal-cancel" class="ghost" type="button">取消</button>
+        <button id="modal-save" class="send-btn" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
