@@ -441,7 +441,7 @@
       }
       if (j2.notificationUrl) {
         miCaptcha = null;
-        return { needVerify: true, url: j2.notificationUrl, message: "需要二次验证" };
+        return await miStartVerify(ua, clientId, jar, j1, username, password, c, j2.notificationUrl);
       }
       miCaptcha = null;
       throw new Error("小米账号登录失败：" + (j2.description || j2.desc || ("错误码 " + j2.code)));
@@ -486,8 +486,179 @@
   async function miLogin(username, password, country) {
     const out = await miLoginAttempt(username, password, country, null);
     if (out.needCaptcha) throw new Error("小米账号登录需要图形验证码，请打开设置点击“登录米家并测试”并输入验证码");
-    if (out.needVerify) throw new Error("小米账号需要二次验证，请先在手机/邮箱完成验证后再试");
+    if (out.needVerifyCode) throw new Error("小米账号需要" + (out.channel === "Email" ? "邮箱" : "手机") + "验证码，请打开设置点击“登录米家并测试”完成验证");
+    if (out.needVerify) throw new Error("小米账号需要二次验证，请打开设置点击“登录米家并测试”完成验证");
     return out.auth;
+  }
+
+  let miVerify = null;
+
+  function miAbsUrl(u) {
+    const s = String(u || "");
+    if (/^https?:/i.test(s)) return s;
+    return "https://account.xiaomi.com" + (s.charAt(0) === "/" ? "" : "/") + s;
+  }
+  async function miAccountGet(url, ua, jar) {
+    const r = await httpRequest({
+      url: miAbsUrl(url),
+      method: "GET",
+      headers: { "User-Agent": ua, "Cookie": miCookieHeader(jar) },
+      timeoutMs: 15000,
+      maxBytes: 512 * 1024,
+      noFollow: true
+    });
+    miAbsorbCookies(r, jar);
+    return { res: r, json: miParseJson(r.body) || {} };
+  }
+  async function miAccountPost(url, ua, jar, form, extraCookies, query) {
+    const ck = Object.assign({}, jar, extraCookies || {});
+    const body = Object.keys(form).map((k) => encodeURIComponent(k) + "=" + encodeURIComponent(form[k])).join("&");
+    let full = miAbsUrl(url);
+    if (query) full += (full.indexOf("?") >= 0 ? "&" : "?") + query;
+    const r = await httpRequest({
+      url: full,
+      method: "POST",
+      headers: { "User-Agent": ua, "Cookie": miCookieHeader(ck), "Content-Type": "application/x-www-form-urlencoded" },
+      body: body,
+      timeoutMs: 15000,
+      maxBytes: 512 * 1024,
+      noFollow: true
+    });
+    miAbsorbCookies(r, jar);
+    return { res: r, json: miParseJson(r.body) || {} };
+  }
+  async function miFollowForToken(url, ua, jar, maxHop) {
+    let cur = miAbsUrl(url);
+    for (let hop = 0; hop < (maxHop || 6); hop++) {
+      const r = await httpRequest({
+        url: cur,
+        method: "GET",
+        headers: { "User-Agent": ua, "Cookie": miCookieHeader(jar) },
+        timeoutMs: 15000,
+        maxBytes: 512 * 1024,
+        noFollow: true
+      });
+      miAbsorbCookies(r, jar);
+      if (jar.serviceToken) return true;
+      if ([301, 302, 303, 307, 308].indexOf(r.status) >= 0 && r.headers && r.headers.location) {
+        cur = new URL(r.headers.location, cur).toString();
+        continue;
+      }
+      break;
+    }
+    return !!jar.serviceToken;
+  }
+
+  async function miStartVerify(ua, clientId, jar, step1, username, password, country, verifyUrl) {
+    const abs = miAbsUrl(verifyUrl);
+    let parsed;
+    try { parsed = new URL(abs); } catch (e) { throw new Error("小米验证地址无效"); }
+    if (parsed.protocol !== "https:" || parsed.hostname !== "account.xiaomi.com") {
+      throw new Error("小米验证地址不受支持");
+    }
+    const listUrl = parsed.origin + "/identity/list" + parsed.search;
+    const listRes = await miAccountGet(listUrl, ua, jar);
+    const list = listRes.json || {};
+    if (!jar.identity_session) throw new Error("小米验证会话获取失败");
+    let options = Array.isArray(list.options) ? list.options.filter((x) => typeof x === "number") : [];
+    if (!options.length && typeof list.flag === "number") options = [list.flag];
+    const supported = options.filter((f) => f === 4 || f === 8);
+    if (!supported.length) throw new Error("小米账号没有可用的验证方式");
+    const flag = supported.indexOf(8) >= 0 ? 8 : 4;
+    const channel = flag === 4 ? "Phone" : "Email";
+    miVerify = {
+      ua: ua, clientId: clientId, jar: jar, step1: step1,
+      username: username, password: password, country: country,
+      verifyUrl: abs, flag: flag, channel: channel, ticketSent: false, captchaPending: false
+    };
+    return await miSendVerifyTicket("");
+  }
+
+  async function miSendVerifyTicket(captcha) {
+    if (!miVerify) throw new Error("验证会话已过期，请重新登录");
+    const v = miVerify;
+    const probe = await miAccountGet("/identity/auth/verify" + v.channel + "?_flag=" + v.flag + "&_json=true", v.ua, v.jar);
+    if (!probe.json || probe.json.code !== 0) {
+      throw new Error("小米验证通道不可用：" + ((probe.json && (probe.json.description || probe.json.desc)) || "请稍后重试"));
+    }
+    const form = { _flag: v.flag, retry: 0, _json: "true", icode: captcha || "" };
+    const extra = {};
+    if (v.captchaIck) extra.ick = v.captchaIck;
+    const sendRes = await miAccountPost("/identity/auth/send" + v.channel + "Ticket?_dc=" + Date.now(), v.ua, v.jar, form, extra);
+    const json = sendRes.json || {};
+    if (json.code === 0) {
+      v.ticketSent = true;
+      v.captchaPending = false;
+      v.captchaIck = "";
+      return {
+        needVerifyCode: true,
+        channel: v.channel,
+        hint: v.channel === "Email" ? "验证码已发送到邮箱" : "验证码已发送到手机"
+      };
+    }
+    if (json.code === 87001 && json.captchaUrl) {
+      const capUrl = miAbsUrl(json.captchaUrl);
+      const rImg = await httpRequest({
+        url: capUrl,
+        method: "GET",
+        headers: { "User-Agent": v.ua, "Cookie": miCookieHeader(v.jar) },
+        timeoutMs: 15000,
+        maxBytes: 256 * 1024,
+        noFollow: true
+      });
+      const tmp = {};
+      miAbsorbCookies(rImg, tmp);
+      v.captchaIck = tmp.ick || "";
+      v.captchaPending = true;
+      let image = "";
+      if (rImg.bodyBase64) image = "data:" + (rImg.contentType || "image/png") + ";base64," + rImg.bodyBase64;
+      return { needCaptcha: true, stage: "verifySend", image: image, message: "发送验证码需要图形验证码" };
+    }
+    throw new Error("发送验证码失败：" + (json.description || json.desc || ("错误码 " + json.code)));
+  }
+
+  async function miSubmitVerifyCode(ticket) {
+    const v = miVerify;
+    if (!v) throw new Error("验证会话已过期，请重新登录");
+    if (!v.ticketSent) throw new Error("请先获取验证码");
+    const code = String(ticket || "").trim();
+    if (!code) throw new Error("请输入验证码");
+    const form = { _flag: v.flag, ticket: code, trust: "false", _json: "true" };
+    const verifyRes = await miAccountPost("/identity/auth/verify" + v.channel + "?_dc=" + Date.now(), v.ua, v.jar, form);
+    const json = verifyRes.json || {};
+    if (json.code !== 0 || !json.location) {
+      throw new Error("验证码验证失败：" + (json.description || json.desc || "验证码错误或已过期"));
+    }
+    await miFollowForToken(json.location, v.ua, v.jar, 6);
+    let j1b = {};
+    try {
+      const r = await httpRequest({
+        url: "https://account.xiaomi.com/pass/serviceLogin?sid=xiaomiio&_json=true",
+        method: "GET",
+        headers: { "User-Agent": v.ua, "Cookie": miCookieHeader(v.jar) },
+        timeoutMs: 15000,
+        maxBytes: 256 * 1024,
+        noFollow: true
+      });
+      miAbsorbCookies(r, v.jar);
+      j1b = miParseJson(r.body) || {};
+    } catch (e) {}
+    if (!v.jar.serviceToken && j1b.location) {
+      await miFollowForToken(j1b.location, v.ua, v.jar, 5);
+    }
+    if (!v.jar.serviceToken) throw new Error("验证成功但未拿到登录令牌，请重试");
+    if (!j1b.ssecurity) throw new Error("验证成功但缺少安全密钥，请重试");
+    const auth = {
+      userId: String(j1b.userId || v.jar.userId || ""),
+      serviceToken: v.jar.serviceToken,
+      ssecurity: j1b.ssecurity,
+      clientId: v.clientId,
+      ua: v.ua,
+      country: v.country,
+      username: v.username
+    };
+    miVerify = null;
+    return { auth: auth };
   }
 
   function miAuthValid(a) { return !!(a && a.serviceToken && a.ssecurity && a.userId); }
@@ -1995,8 +2166,67 @@
       capBtn.className = "send-btn";
       capBtn.textContent = "提交验证码";
       capWrap.appendChild(capBtn);
+      const resendBtn = document.createElement("button");
+      resendBtn.id = "m-miresend";
+      resendBtn.type = "button";
+      resendBtn.className = "ghost";
+      resendBtn.textContent = "重新发送验证码";
+      resendBtn.style.marginTop = "6px";
+      resendBtn.classList.add("hidden");
+      capWrap.appendChild(resendBtn);
       body.appendChild(capWrap);
 
+      let capMode = "login";
+      const showCap = (mode, image, text) => {
+        capMode = mode;
+        if (image) { capImg.src = image; capImg.style.display = "block"; }
+        else { capImg.style.display = "none"; capImg.removeAttribute("src"); }
+        capInput.value = "";
+        capInput.placeholder = mode === "verifyCode" ? "输入邮箱/手机验证码" : "输入图片中的验证码";
+        capBtn.textContent = mode === "verifyCode" ? "提交验证码" : "提交";
+        resendBtn.classList.toggle("hidden", mode !== "verifyCode");
+        capWrap.classList.remove("hidden");
+        miStatus.textContent = text;
+        setTimeout(() => {
+          const mb = document.querySelector(".modal-body");
+          if (mb) mb.scrollTop = mb.scrollHeight;
+        }, 60);
+      };
+      const saveMiAuthAndTest = async (auth) => {
+        const user = ($("m-miuser").value || "").trim();
+        const pass = ($("m-mipass").value || "").trim();
+        const country = ($("m-micountry").value || "").trim().toLowerCase() || "cn";
+        config.miUser = user;
+        config.miPass = pass;
+        config.miCountry = country;
+        config.miAuth = auth;
+        await saveConfig();
+        capWrap.classList.add("hidden");
+        const store = loadMiStore();
+        delete store.devices;
+        delete store.devicesTs;
+        saveMiStore(store);
+        miStatus.textContent = "登录成功，正在获取米家设备…";
+        const devices = await miDeviceList(true);
+        miStatus.textContent = "登录成功，发现 " + devices.length + " 个米家设备" + (devices.length ? "：" + devices.slice(0, 6).map((d) => d.name).join("、") + (devices.length > 6 ? " 等" : "") : "");
+      };
+      const handleMiOut = async (out) => {
+        if (!out) return;
+        if (out.needCaptcha) {
+          if (out.stage === "verifySend") showCap("verifySend", out.image, "发送验证码需要图形验证码，请输入图片中的字符后点提交");
+          else showCap("login", out.image, "需要图形验证码，请输入图片中的字符后点提交");
+          return;
+        }
+        if (out.needVerifyCode) {
+          showCap("verifyCode", "", out.hint + "，请输入验证码后点提交");
+          return;
+        }
+        if (out.needVerify) {
+          miStatus.textContent = "小米账号需要二次验证，请重新登录并按提示完成验证";
+          return;
+        }
+        if (out.auth) await saveMiAuthAndTest(out.auth);
+      };
       const runMiLoginFlow = async (code) => {
         const user = ($("m-miuser").value || "").trim();
         const pass = ($("m-mipass").value || "").trim();
@@ -2006,29 +2236,7 @@
         miStatus.textContent = code ? "正在提交验证码…" : "正在登录小米账号…";
         try {
           const out = await miLoginAttempt(user, pass, country, code || null);
-          if (out.needCaptcha) {
-            miStatus.textContent = "需要图形验证码，请输入图片中的字符后点提交";
-            if (out.image) capImg.src = out.image;
-            capInput.value = "";
-            capWrap.classList.remove("hidden");
-            return;
-          }
-          if (out.needVerify) {
-            miStatus.textContent = "小米账号需要二次验证：请先在手机/邮箱完成验证，然后再点“登录米家并测试”";
-            return;
-          }
-          config.miUser = user;
-          config.miPass = pass;
-          config.miCountry = country;
-          config.miAuth = out.auth;
-          await saveConfig();
-          capWrap.classList.add("hidden");
-          const store = loadMiStore();
-          delete store.devices;
-          delete store.devicesTs;
-          saveMiStore(store);
-          const devices = await miDeviceList(true);
-          miStatus.textContent = "登录成功，发现 " + devices.length + " 个米家设备" + (devices.length ? "：" + devices.slice(0, 6).map((d) => d.name).join("、") + (devices.length > 6 ? " 等" : "") : "");
+          await handleMiOut(out);
         } catch (e) {
           miStatus.textContent = "登录失败：" + capMsg(e);
         } finally {
@@ -2036,7 +2244,39 @@
         }
       };
       miBtn.addEventListener("click", () => runMiLoginFlow(null));
-      capBtn.addEventListener("click", () => runMiLoginFlow(capInput.value));
+      capBtn.addEventListener("click", async () => {
+        const code = (capInput.value || "").trim();
+        if (capMode === "login") { await runMiLoginFlow(code); return; }
+        if (!code) { miStatus.textContent = "请输入验证码"; return; }
+        capBtn.disabled = true;
+        try {
+          if (capMode === "verifySend") {
+            miStatus.textContent = "正在发送验证码…";
+            const out = await miSendVerifyTicket(code);
+            await handleMiOut(out);
+          } else {
+            miStatus.textContent = "正在验证验证码…";
+            const out = await miSubmitVerifyCode(code);
+            await handleMiOut(out);
+          }
+        } catch (e) {
+          miStatus.textContent = "验证失败：" + capMsg(e);
+        } finally {
+          capBtn.disabled = false;
+        }
+      });
+      resendBtn.addEventListener("click", async () => {
+        resendBtn.disabled = true;
+        miStatus.textContent = "正在重新发送验证码…";
+        try {
+          const out = await miSendVerifyTicket("");
+          await handleMiOut(out);
+        } catch (e) {
+          miStatus.textContent = "发送失败：" + capMsg(e);
+        } finally {
+          resendBtn.disabled = false;
+        }
+      });
     }
     $("modal").classList.remove("hidden");
   }

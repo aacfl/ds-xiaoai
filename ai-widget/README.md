@@ -2,7 +2,7 @@
 
 PadDesk 的 AI 主页小部件模块（`web` 类型），目标是对标并逐步超越旧版小爱音箱。
 
-## 当前版本 0.3.0（需要 PadDesk 0.7.1+）
+## 当前版本 0.3.1（需要 PadDesk 0.7.1+）
 
 - 主页小部件（`ui.defaultMode="widget"`）+ 展开全屏聊天
 - OpenAI 兼容流式对话（默认接本机 new-api），最多 6 轮 Function Calling 工具循环
@@ -20,7 +20,7 @@ PadDesk 的 AI 主页小部件模块（`web` 类型），目标是对标并逐�
     - 默认走网易云公共搜索 + 外链播放（免登录，VIP 歌曲可能 404）
     - 可在设置中填自建 NeteaseCloudMusicApi 地址（`/search`、`/song/url/v1`）
   - 米家直连：`mi_list_devices`、`mi_device_info`、`mi_control`（on/off/toggle/status/set）、`mi_get_prop`、`mi_set_prop`、`mi_action`
-    - 设置里填小米账号 + 密码（+ 地区，默认 cn），点“登录米家并测试”：自动完成 serviceLoginAuth2 登录，支持图形验证码；二次验证（手机/邮箱确认）后重试即可
+    - 设置里填小米账号 + 密码（+ 地区，默认 cn），点“登录米家并测试”：自动完成 serviceLoginAuth2 登录，支持图形验证码与二次验证（向绑定邮箱/手机发送验证码，设置页直接输入验证码提交，可重新发送；发送验证码如需图形验证码也会自动处理）
     - 通过米家云端 API（`api.io.mi.com`，RC4 + SHA1 签名）获取设备列表，按 `miot-spec.org` 规格自动解析 siid/piid/aiid 控制设备（开关/亮度/色温/模式/温度等）
     - 暂未实现局域网 miIO 直连（UDP 54321），当前走云端
   - 智能家居（备用）：`smart_home`（Home Assistant REST：list / call，需在设置填 HA 地址与长期访问令牌）
@@ -45,7 +45,7 @@ adb push ai-widget/. /sdcard/PadDesk/modules/ai-widget/
 ## 已知限制
 
 - 平板（希沃 XP22A）没有系统 TTS 引擎，自动朗读需配置云端 TTS
-- 米家直连依赖小米账号登录，部分账号/网络会要求图形验证码或手机/邮箱二次验证；米家直连尚未用真实账号完成设备控制实测
+- 米家直连依赖小米账号登录，部分账号/网络会要求图形验证码或手机/邮箱二次验证；米家直连已真机验证账号登录与邮箱验证码二次验证；当前测试账号的米家设备列表为空，设备控制尚待有设备的账号实测
 - new-api 的 `pad` 令牌需开放 `whisper-1`（或其它 ASR 模型）才能识别语音
 - 平板无定位提供者，`get_location` 返回不可用
 - 网易云 VIP 歌曲外链可能 404，需自建 NeteaseCloudMusicApi
