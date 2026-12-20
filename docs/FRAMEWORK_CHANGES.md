@@ -1,30 +1,36 @@
 # PadDesk 框架能力说明与后续扩展清单
 
-## 当前基线（0.6.0，commit `2a08549`）
+## 当前基线（0.7.0，基于 0.6.0 `2a08549` / 标签 `v0.6.0-baseline`）
 
-框架已经内置：
+0.7.0 新增的通用系统能力（不包含任何 AI 业务逻辑），全部已在平板（希沃 XP22A，Android 7.1.2）实测：
 
-- 主页小部件模式：`ui.defaultMode="widget"` + `ui.widget { w, h, expandable, refresh }`（仅 `web` 模块，最多 4 个）
-- 模块隔离来源、权限弹窗、`PadDesk.config`、`PadDesk.capability.invoke`
-- 网络白名单与 CSP（`core.net.lan` 授权后放行 manifest `network` 声明的主机/端口）
-- 麦克风/录音、音频播放、传感器、亮度等设备能力
-- 局域网发现/配对/RPC/流通道
+| 能力 | 说明 | 权限 |
+|---|---|---|
+| `system.http.request` | 原生 HttpURLConnection 代理（method/headers/body/bodyBase64/followRedirects/timeoutMs/maxBytes），绕过 WebView CORS/CSP 限制，返回 status/finalUrl/headers/body 或 bodyBase64；错误 `PAD-NET-001` | `core.net.internet` |
+| `system.device.status` | 电量/充电/温度、屏幕、网络、存储、内存、型号/分辨率、uptime、时间、时区 | `core.sensors.device` |
+| `system.browser.open` | ACTION_VIEW 打开 http/https，无浏览器返回 `PAD-SYS-003` | `core.system.browser`（新增） |
+| `system.location.get` | 系统定位（需 FINE/COARSE 权限，缺失返回 `PAD-SYS-001`；无定位数据返回 `PAD-SEN-001`；`fresh:true` 单次更新 5s） | `core.sensors.location` |
+| `system.alarm.set/cancel/list` | AlarmManager 精确调度（`setExactAndAllowWhileIdle`），持久化 `frameworkDir/alarms.json`，支持 `at`/`delayMs`/`repeat: once\|daily\|weekdays`/`kind`；到点高优先级通知（channel `paddesk_alarm`，CATEGORY_ALARM），重复闹钟自动排下一次，开机 `BootReceiver` 重排 | `core.system.alarm`（新增） |
+| `media.volume.get/set` | 读取/设置/静音系统音量，`stream: music\|ring\|alarm\|notification\|call\|system`，支持 `level`/`percent`/`muted` | `core.media.volume`（新增） |
+| `media.playback.pause/resume/status` | 播放会话暂停/继续/状态查询；`media.playback.start` 新增 `dataBase64`+`extension` 支持内存音频（云端 TTS）；播放自然结束发布事件 `core.media.playback.completed` | `core.media.playback` |
+| `media.tts.speak/stop` | 原生 `android.speech.tts.TextToSpeech`（`text/rate/pitch`）；无引擎返回 `PAD-CAP-003`/`PAD-MED-003` | `core.media.playback` |
 
-`ai-widget` 0.1.0 只依赖上述已有能力，**不需要修改框架**即可运行。
+权限表 `spec/permissions.json` 由 53 项扩到 56 项；`MANIFEST_SCHEMA_VERSION=1`、`API_LEVEL=1` 不变，向后兼容。
+框架版本：`ModuleStore.FRAMEWORK_VERSION = "0.7.0"`，`versionCode 7`。
+
+0.6.0 已有：主页小部件模式（`ui.defaultMode="widget"` + `ui.widget { w, h, expandable, refresh }`，最多 4 个）、模块隔离来源、权限弹窗、`PadDesk.config`、`PadDesk.capability.invoke`、网络白名单与 CSP、麦克风/录音、音频播放、传感器、亮度、局域网发现/配对/RPC/流通道。
+
+`ai-widget` 0.2.0 依赖上述 0.7.0 能力，已在平板完成部署与真机验证。
 
 ## 后续需要框架补充的通用能力（P1/P2）
 
-以下能力由 `ai-widget` 通过 Bridge 调用，框架保持通用、不包含业务逻辑：
-
 | 能力 | 用途 | 建议权限 |
 |---|---|---|
-| 音量读取/设置 | 语音播报、音乐播放、小爱式“大声点/静音” | `core.media.volume`（新增） |
-| 悬浮窗/胶囊 | 悬浮聊天窗、“正在播放/思考”胶囊 | `core.ui.overlay`（已有） |
-| 精确闹钟/定时调度 | 闹钟、倒计时、提醒准时触发 | `core.system.alarm`（新增） |
+| 悬浮窗/胶囊 | 悬浮聊天窗、“正在播放/思考”胶囊 | `core.ui.overlay`（已有权限，能力未实现） |
 | 通知监听 | 通知触发自动化 | `core.notify.listen`（新增） |
-| 电量/位置/设备状态 | “电量多少”“我在哪”等查询 | `core.sensors.device` / `core.sensors.location`（已有） |
-| 打开浏览器/网页 | 查资料、打开登录页 | `core.apps.launch` 或新增 `core.system.browser` |
 | 后台保活/前台服务 | 语音常驻、音乐后台播放 | `core.system.foreground`（已有） |
 | 唤醒词/音频管线 | 常驻唤醒、AEC、连续对话 | 原生能力插件（AIDL）或框架系统服务 |
+| 文件沙箱/附件读写 | 上传图片/文件、导出对话 | `core.storage.module` 扩展 |
+| 内置浏览器/联网搜索 | 查资料、网页朗读 | 现有 `system.browser.open` 基础上扩展 |
 
 新增权限时按框架规范更新 `spec/permissions.json`、`spec/manifest.schema.json` 与 `docs/FRAMEWORK_SPEC.md`，并保持向后兼容。

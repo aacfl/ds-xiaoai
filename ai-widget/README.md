@@ -2,16 +2,27 @@
 
 PadDesk 的 AI 主页小部件模块（`web` 类型），目标是对标并逐步超越旧版小爱音箱。
 
-## 当前版本 0.1.0
+## 当前版本 0.2.0（需要 PadDesk 0.7.0+）
 
-- 主页小部件（Shell 小部件模式，`ui.defaultMode="widget"`）+ 展开全屏聊天
-- OpenAI 兼容流式对话（默认接本机 new-api）
-- 模型配置：BaseURL / API Key / 模型名 / 系统提示词
-- 长期记忆：手动编辑 + 对话中“记住……”自动写入
-- 多会话：新建、切换、本地保存
-- 用量统计：token / 速度 / 耗时
-- 语音入口：浏览器录音 → OpenAI 兼容 ASR（`/audio/transcriptions`）；回复可自动朗读
-- 权限与配置复用 PadDesk Bridge（`PadDesk.config` / `PadDesk.visibility`）
+- 主页小部件（`ui.defaultMode="widget"`）+ 展开全屏聊天
+- OpenAI 兼容流式对话（默认接本机 new-api），最多 6 轮 Function Calling 工具循环
+- 模型配置：BaseURL / API Key / 模型名 / 系统提示词（人格）
+- 长期记忆：设置里编辑 + 对话中 `remember` / `forget_memory` 工具自动写入
+- 多会话：新建、切换、本地保存；用量统计（工具 / tokens / 耗时）
+- 语音：
+  - 录音：PadDesk 框架麦克风采集（16k 单声道 PCM → WAV）→ OpenAI 兼容 ASR `/audio/transcriptions`，框架不可用时回退浏览器录音
+  - 朗读：云端 TTS（OpenAI 兼容 `/audio/speech`，可配模型/音色/语速）→ `media.playback.start` 播放；未配置时回退框架 `media.tts.speak` / 浏览器 `speechSynthesis`
+- 工具（由模型自动调用）：
+  - 时间/天气：`get_time`、`get_weather`（Open-Meteo，免 Key，当前天气 + 未来三天）
+  - 设备：`get_device_status`、`get_location`、`get_volume`、`set_volume`
+  - 闹钟/提醒：`set_alarm`、`set_timer`、`list_alarms`、`cancel_alarm`（框架精确闹钟，到点系统通知）
+  - 音乐：`music_search`、`music_play`、`music_control`（播放/暂停/继续/停止/下一首/上一首/状态）
+    - 默认走网易云公共搜索 + 外链播放（免登录，VIP 歌曲可能 404）
+    - 可在设置中填自建 NeteaseCloudMusicApi 地址（`/search`、`/song/url/v1`）
+  - 智能家居：`smart_home`（Home Assistant REST：list / call，需在设置填 HA 地址与长期访问令牌）
+  - 网页：`open_url`（框架 `system.browser.open`）
+  - 记忆：`remember`、`forget_memory`
+- 权限全部复用 PadDesk Bridge（`PadDesk.capability.invoke` / `PadDesk.config` / `PadDesk.visibility` / `PadDesk.events`）
 
 ## 安装到平板
 
@@ -25,12 +36,21 @@ adb push ai-widget/. /sdcard/PadDesk/modules/ai-widget/
 - BaseURL：`http://<主机IP>:3000/v1`
 - API Key：new-api 令牌
 - 模型：例如 `deepseek/deepseek-v4-flash`
+- 可选：默认城市（天气）、ASR BaseURL/Key/模型、自动朗读 + 朗读 BaseURL/Key/模型/音色/语速、音乐 API 地址、Home Assistant 地址/Token
+
+## 已知限制
+
+- 平板（希沃 XP22A）没有系统 TTS 引擎，自动朗读需配置云端 TTS
+- new-api 的 `pad` 令牌需开放 `whisper-1`（或其它 ASR 模型）才能识别语音
+- 平板无定位提供者，`get_location` 返回不可用
+- 米家目前通过 Home Assistant 桥接，米家账号直连未实现
+- 网易云 VIP 歌曲外链可能 404，需自建 NeteaseCloudMusicApi
 
 ## 后续规划
 
-- 音乐播放（网易云/QQ/酷我）
-- 米家设备控制
-- 闹钟/提醒/倒计时/天气/百科
-- 技能/快捷指令、定时任务
-- 悬浮窗、精确闹钟、电量/位置/设备状态（需要框架扩展）
-- 唤醒词与连续语音对话（需要框架原生能力）
+- 配置可用的 TTS/ASR、米家账号直连
+- 备忘录/购物清单/日程、提醒列表管理
+- 联网搜索、翻译/计算/单位换算专用工具、天气扩展
+- 音乐进度/歌词/封面、定时关闭
+- 数据统计汇总、导出/备份、角色卡、记忆自动整理
+- 悬浮窗、通知监听、后台保活、唤醒词（框架/原生插件）

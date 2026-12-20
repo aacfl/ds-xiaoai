@@ -29,8 +29,8 @@ ds-xiaoai/
 
 ## 与 PadDesk 框架的关系
 
-- 框架仓库：[`aacfl/PadDesk`](https://github.com/aacfl/PadDesk)（当前基线 `2a08549`，0.6.0 已包含 `ui.defaultMode="widget"` 主页小部件模式）。
-- 本仓库只包含 AI 助手模块与展示页；如后续需要框架补充通用能力（悬浮窗、精确闹钟、电量/位置/设备状态等），会同步提交到 PadDesk 仓库并在此记录。
+- 框架仓库：[`aacfl/PadDesk`](https://github.com/aacfl/PadDesk)（当前基线 `2a08549`，0.6.0 已包含 `ui.defaultMode="widget"` 主页小部件模式；0.7.0 新增音量、精确闹钟、设备状态、打开浏览器、位置、HTTP 代理、TTS/播放控制等通用能力，见 [`docs/FRAMEWORK_CHANGES.md`](docs/FRAMEWORK_CHANGES.md)）。
+- 本仓库只包含 AI 助手模块与展示页；框架扩展记录在 `docs/FRAMEWORK_CHANGES.md`，回退点见 PadDesk 标签 `v0.6.0-baseline`。
 
 ## 快速安装
 
