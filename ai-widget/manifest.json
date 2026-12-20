@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "ai-widget",
   "name": "DS 小爱",
-  "version": "0.2.0",
-  "minFramework": "0.7.0",
-  "description": "PadDesk 主页 AI 小部件：流式对话、工具调用、语音、音乐、天气、闹钟、设备控制与长期记忆",
+  "version": "0.3.0",
+  "minFramework": "0.7.1",
+  "description": "PadDesk 主页 AI 小部件：流式对话、工具调用、语音、音乐、米家直连、天气、闹钟、设备控制与长期记忆",
   "type": "web",
   "entry": "index.html",
   "icon": "AI",
@@ -32,9 +32,14 @@
     "allowLocalhost": true,
     "allowLan": true,
     "allowInternet": true,
-    "hosts": ["*"],
+    "hosts": [
+      "*"
+    ],
     "ports": [],
-    "protocols": ["http", "https"]
+    "protocols": [
+      "http",
+      "https"
+    ]
   },
   "ui": {
     "defaultMode": "widget",

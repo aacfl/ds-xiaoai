@@ -1,8 +1,8 @@
 # PadDesk 框架能力说明与后续扩展清单
 
-## 当前基线（0.7.0，基于 0.6.0 `2a08549` / 标签 `v0.6.0-baseline`）
+## 当前基线（0.7.1，基于 0.6.0 `2a08549` / 标签 `v0.6.0-baseline`）
 
-0.7.0 新增的通用系统能力（不包含任何 AI 业务逻辑），全部已在平板（希沃 XP22A，Android 7.1.2）实测：
+0.7.0 新增的通用系统能力（不包含任何 AI 业务逻辑），全部已在平板（希沃 XP22A，Android 7.1.2）实测：0.7.1 为 `system.http.request` 响应补充 `setCookie` 数组（保留全部 Set-Cookie 原始值），供米家账号登录等需要 Cookie 会话的接口使用。
 
 | 能力 | 说明 | 权限 |
 |---|---|---|
@@ -16,11 +16,11 @@
 | `media.tts.speak/stop` | 原生 `android.speech.tts.TextToSpeech`（`text/rate/pitch`）；无引擎返回 `PAD-CAP-003`/`PAD-MED-003` | `core.media.playback` |
 
 权限表 `spec/permissions.json` 由 53 项扩到 56 项；`MANIFEST_SCHEMA_VERSION=1`、`API_LEVEL=1` 不变，向后兼容。
-框架版本：`ModuleStore.FRAMEWORK_VERSION = "0.7.0"`，`versionCode 7`。
+框架版本：`ModuleStore.FRAMEWORK_VERSION = "0.7.1"`，`versionCode 8`。
 
 0.6.0 已有：主页小部件模式（`ui.defaultMode="widget"` + `ui.widget { w, h, expandable, refresh }`，最多 4 个）、模块隔离来源、权限弹窗、`PadDesk.config`、`PadDesk.capability.invoke`、网络白名单与 CSP、麦克风/录音、音频播放、传感器、亮度、局域网发现/配对/RPC/流通道。
 
-`ai-widget` 0.2.0 依赖上述 0.7.0 能力，已在平板完成部署与真机验证。
+`ai-widget` 0.3.0 依赖上述 0.7.0/0.7.1 能力，已在平板完成部署与真机验证（含米家登录链路与图形验证码）。
 
 ## 后续需要框架补充的通用能力（P1/P2）
 
