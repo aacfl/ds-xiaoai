@@ -449,25 +449,8 @@
     miCaptcha = null;
     const ssecurity = j2.ssecurity || "";
     const userId = String(j2.userId || "");
-    let loc = j2.location;
     const jar2 = Object.assign({}, jar);
-    for (let hop = 0; hop < 5; hop++) {
-      const r3 = await httpRequest({
-        url: loc,
-        method: "GET",
-        headers: { "User-Agent": ua, "Cookie": miCookieHeader(jar2) },
-        timeoutMs: 15000,
-        maxBytes: 256 * 1024,
-        noFollow: true
-      });
-      miAbsorbCookies(r3, jar2);
-      if (jar2.serviceToken) break;
-      if ([301, 302, 303, 307, 308].indexOf(r3.status) >= 0 && r3.headers && r3.headers.location) {
-        loc = new URL(r3.headers.location, loc).toString();
-        continue;
-      }
-      break;
-    }
+    await miFollowForToken(j2.location, ua, jar2, 8);
     if (!jar2.serviceToken) throw new Error("小米账号登录失败：未拿到 serviceToken");
     if (!ssecurity) throw new Error("小米账号登录失败：缺少 ssecurity");
     return {
@@ -529,7 +512,9 @@
   }
   async function miFollowForToken(url, ua, jar, maxHop) {
     let cur = miAbsUrl(url);
-    for (let hop = 0; hop < (maxHop || 6); hop++) {
+    let usedSkip = false;
+    const hops = maxHop || 8;
+    for (let hop = 0; hop < hops; hop++) {
       const r = await httpRequest({
         url: cur,
         method: "GET",
@@ -539,10 +524,18 @@
         noFollow: true
       });
       miAbsorbCookies(r, jar);
-      if (jar.serviceToken) return true;
       if ([301, 302, 303, 307, 308].indexOf(r.status) >= 0 && r.headers && r.headers.location) {
         cur = new URL(r.headers.location, cur).toString();
         continue;
+      }
+      if (!usedSkip) {
+        let skip = "";
+        try { skip = new URL(cur).searchParams.get("skipUrl") || ""; } catch (e) {}
+        if (skip) {
+          usedSkip = true;
+          cur = new URL(skip, cur).toString();
+          continue;
+        }
       }
       break;
     }
@@ -643,8 +636,8 @@
       miAbsorbCookies(r, v.jar);
       j1b = miParseJson(r.body) || {};
     } catch (e) {}
-    if (!v.jar.serviceToken && j1b.location) {
-      await miFollowForToken(j1b.location, v.ua, v.jar, 5);
+    if (j1b.location) {
+      await miFollowForToken(j1b.location, v.ua, v.jar, 8);
     }
     if (!v.jar.serviceToken) throw new Error("验证成功但未拿到登录令牌，请重试");
     if (!j1b.ssecurity) throw new Error("验证成功但缺少安全密钥，请重试");
@@ -725,13 +718,13 @@
       try { parsed = miParseJson(miDecrypt(signed, trimmed)); } catch (e) { parsed = null; }
     }
     if (!parsed) throw new Error("小米云返回无法解析（HTTP " + res.status + "）");
+    const msg = String(parsed.message || parsed.desc || "");
+    if (res.status === 401 || parsed.code === 3 || /auth error|invalid token|token expired|servicetoken_expired|invalid signature/i.test(msg)) {
+      config.miAuth = null;
+      await saveConfig();
+      throw new Error("米家登录已失效，请重新登录：" + (msg || parsed.code || res.status));
+    }
     if (parsed.code && parsed.code !== 0) {
-      const msg = String(parsed.message || "");
-      if (parsed.code === 3 || /auth|token|signature/i.test(msg)) {
-        config.miAuth = null;
-        await saveConfig();
-        throw new Error("米家登录已失效，请重新登录：" + (msg || parsed.code));
-      }
       throw new Error("小米云错误 " + parsed.code + "：" + msg);
     }
     return parsed.result !== undefined ? parsed.result : parsed;
@@ -742,7 +735,10 @@
     const now = Date.now();
     if (!force && store.devices && store.devicesTs && now - store.devicesTs < 5 * 60 * 1000) return store.devices;
     const r = await miApi("home/device_list", { getVirtualModel: true, getHuamiDevices: 1, get_split_device: false, support_smart_home: true });
-    const list = (r && r.list) || [];
+    if (!r || !Array.isArray(r.list)) {
+      throw new Error("小米云返回设备列表异常" + (r && r.message ? "：" + r.message : ""));
+    }
+    const list = r.list;
     const devices = list.map((d) => ({
       did: String(d.did || ""),
       name: String(d.name || d.model || d.did || ""),
