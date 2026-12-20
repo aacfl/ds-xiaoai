@@ -2,7 +2,9 @@
 
 PadDesk 的 AI 主页小部件模块（`web` 类型），目标是对标并逐步超越旧版小爱音箱。
 
-## 当前版本 0.3.2（需要 PadDesk 0.7.1+）
+## 当前版本 0.4.0（需要 PadDesk 0.8.0+）
+
+> 0.4.0 起米家能力拆分为独立模块 **mi-home**（仓库 [`aacfl/ds-mihome`](https://github.com/aacfl/ds-mihome)），与本模块分开更新；本模块通过 PadDesk 0.8.0 的模块服务（`PadDesk.invoke`）调用它，`manifest.json` 中以 `requires`（optional）声明依赖。未安装 mi-home 时其它功能不受影响。
 
 - 主页小部件（`ui.defaultMode="widget"`）+ 展开全屏聊天
 - OpenAI 兼容流式对话（默认接本机 new-api），最多 6 轮 Function Calling 工具循环
@@ -19,9 +21,9 @@ PadDesk 的 AI 主页小部件模块（`web` 类型），目标是对标并逐�
   - 音乐：`music_search`、`music_play`、`music_control`（播放/暂停/继续/停止/下一首/上一首/状态）
     - 默认走网易云公共搜索 + 外链播放（免登录，VIP 歌曲可能 404）
     - 可在设置中填自建 NeteaseCloudMusicApi 地址（`/search`、`/song/url/v1`）
-  - 米家直连：`mi_list_devices`、`mi_device_info`、`mi_control`（on/off/toggle/status/set）、`mi_get_prop`、`mi_set_prop`、`mi_action`
-    - 设置里填小米账号 + 密码（+ 地区，默认 cn），点“登录米家并测试”：自动完成 serviceLoginAuth2 登录，支持图形验证码与二次验证（向绑定邮箱/手机发送验证码，设置页直接输入验证码提交，可重新发送；发送验证码如需图形验证码也会自动处理）
-    - 通过米家云端 API（`api.io.mi.com`，RC4 + SHA1 签名）获取设备列表，按 `miot-spec.org` 规格自动解析 siid/piid/aiid 控制设备（开关/亮度/色温/模式/温度等）
+  - 米家（独立模块 mi-home 提供）：`mi_list_devices`、`mi_device_info`、`mi_control`（on/off/toggle/status/set）、`mi_get_prop`、`mi_set_prop`、`mi_action`
+    - 调用 `PadDesk.invoke("mihome.*")` → 米家模块 mi-home；账号登录、验证码与设备控制界面都在 mi-home 里（本模块设置页只显示提示）
+    - mi-home 走米家云端 API（`api.io.mi.com`，RC4 + SHA1 签名），按 `miot-spec.org` 规格自动解析 siid/piid/aiid 控制设备（开关/亮度/色温/模式/温度等）
     - 暂未实现局域网 miIO 直连（UDP 54321），当前走云端
   - 智能家居（备用）：`smart_home`（Home Assistant REST：list / call，需在设置填 HA 地址与长期访问令牌）
   - 网页：`open_url`（框架 `system.browser.open`）
@@ -45,7 +47,7 @@ adb push ai-widget/. /sdcard/PadDesk/modules/ai-widget/
 ## 已知限制
 
 - 平板（希沃 XP22A）没有系统 TTS 引擎，自动朗读需配置云端 TTS
-- 米家直连依赖小米账号登录，部分账号/网络会要求图形验证码或手机/邮箱二次验证；米家直连已真机验证账号登录、邮箱验证码二次验证与设备列表（发现排插、空调插座 2 个设备）；设备控制尚未实测
+- 米家依赖独立模块 mi-home（需要 PadDesk 0.8.0+ 的模块服务）：请另外安装 `mi-home` 并在 PadDesk 主页打开「米家」登录小米账号；已真机验证 mi-home 登录、邮箱验证码二次验证、设备列表（排插、空调插座 2 个设备）以及 DS 小爱通过 `PadDesk.invoke("mihome.devices.list")` 调用成功；设备控制尚未实测
 - new-api 的 `pad` 令牌需开放 `whisper-1`（或其它 ASR 模型）才能识别语音
 - 平板无定位提供者，`get_location` 返回不可用
 - 网易云 VIP 歌曲外链可能 404，需自建 NeteaseCloudMusicApi

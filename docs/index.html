@@ -113,10 +113,10 @@
 <main>
   <section class="hero" id="intro" style="border-top:none">
     <div class="wrap">
-      <span class="badge"><span class="dot"></span>PadDesk 主页小部件 · 0.3.2 已上真机 · 持续对标小爱音箱</span>
+      <span class="badge"><span class="dot"></span>PadDesk 主页小部件 · ai-widget 0.4.0 + mi-home 0.1.0 已上真机 · 持续对标小爱音箱</span>
       <h1>DS 小爱<br>旧平板上的小爱式语音助手</h1>
       <p class="lead">
-        以 PadDesk 框架为底座，用独立的 <code>ai-widget</code> 模块承载对话、人格、长期记忆、语音、音乐、米家与提醒等能力。
+        以 PadDesk 框架为底座，用独立的 <code>ai-widget</code> 主模块承载对话、人格、长期记忆、语音、音乐与提醒等能力；米家能力拆分为独立模块 <code>mi-home</code>，通过框架模块服务调用，与 DS 小爱分开更新。
         目标不是简单复刻旧版小爱音箱，而是在保留语音与家居控制的基础上，用大模型、长期记忆与可扩展工具逐步超越它。
       </p>
       <div class="hero-actions">
@@ -135,16 +135,17 @@
 
   <section id="arch">
     <div class="wrap">
-      <h2>架构：一个主模块 + 框架通用能力</h2>
-      <p class="sub">框架只做稳定底座，业务全部放在可独立修改的 ai-widget 模块里；硬件强相关的语音能力后续最多加一个原生插件。</p>
+      <h2>架构：一个主模块 + 独立米家模块 + 框架通用能力</h2>
+      <p class="sub">框架只做稳定底座，业务放在可独立修改的模块里：ai-widget 承载对话/记忆/语音/音乐，mi-home 承载米家账号与设备控制；硬件强相关的语音能力后续最多加一个原生插件。</p>
       <div class="layers">
-        <div class="layer"><b>PadDesk 框架（稳定内核）</b><span>0.7.0：主页小部件模式、模块隔离与权限、配置存储、麦克风/播放、网络白名单/HTTP 代理、亮度/传感器、音量、精确闹钟、设备状态、打开浏览器、位置、TTS/播放控制；后续补悬浮窗、通知监听、后台保活等通用能力。</span></div>
-        <div class="layer"><b>ai-widget 主模块（业务层）</b><span>主页小部件 + 全屏聊天、对话与模型配置、人格、长期记忆、语音会话、音乐、米家、提醒/天气/百科、技能与工具调度。</span></div>
+        <div class="layer"><b>PadDesk 框架（稳定内核）</b><span>0.8.0：主页小部件模式、模块隔离与权限、配置存储、麦克风/播放、网络白名单/HTTP 代理、亮度/传感器、音量、精确闹钟、设备状态、打开浏览器、位置、TTS/播放控制、模块服务 provide/invoke（模块间能力调用）；后续补悬浮窗、通知监听、后台保活等通用能力。</span></div>
+        <div class="layer"><b>ai-widget 主模块（业务层）</b><span>主页小部件 + 全屏聊天、对话与模型配置、人格、长期记忆、语音会话、音乐、提醒/天气/百科、技能与工具调度；米家工具经 PadDesk.invoke 调用 mi-home。</span></div>
+        <div class="layer"><b>mi-home 米家模块（独立仓库）</b><span>主页小部件 + 全屏设备页：小米账号登录（图形验证码/邮箱手机验证码）、设备列表/详情/控制、miot-spec 规格解析；通过模块服务提供 mihome.* 能力。</span></div>
         <div class="layer"><b>外部服务 / 原生能力插件（按需）</b><span>new-api、云端 ASR/TTS、音乐平台、米家云；唤醒词/AEC/后台音频等硬需求再做一个原生能力插件。</span></div>
       </div>
       <div class="grid g3" style="margin-top:14px">
-        <div class="card"><h3>为什么不做进框架</h3><p>框架保持稳定，改人格/提示词/工具只需更新模块文件，不用重新构建 PadDesk，也不怕业务 bug 影响桌面。</p></div>
-        <div class="card"><h3>为什么不是多个插件</h3><p>PadDesk 原生插件是 AIDL 能力服务，不能带界面；拆太多 APK 会增加签名、绑定、权限和内存开销。</p></div>
+        <div class="card"><h3>为什么不做进框架</h3><p>框架保持稳定，改人格/提示词/工具或米家业务只需更新对应模块文件，不用重新构建 PadDesk，也不怕业务 bug 影响桌面。</p></div>
+        <div class="card"><h3>为什么米家单独成模块</h3><p>米家账号/协议/设备解析独立演进，可单独更新、单独安装；ai-widget 通过框架 0.8.0 的模块服务（PadDesk.invoke）调用，未安装 mi-home 时其它功能不受影响。</p></div>
         <div class="card"><h3>怎么调用系统能力</h3><p>通过框架 Bridge 统一提供能力接口（音量/亮度/麦克风/悬浮窗/闹钟/设备状态/打开浏览器等），模块只调用、不碰底层。</p></div>
       </div>
     </div>
@@ -229,10 +230,10 @@
             <tr><td class="fn">决策模型/路由小模型</td><td><span class="tag no">❌</span></td><td><span class="tag ok">✅</span></td><td><span class="tag p2">P2</span></td></tr>
 
             <tr><td class="cat" colspan="4">四、智能家居 / IoT</td></tr>
-            <tr><td class="fn">米家账号登录/绑定</td><td><span class="tag ok">✅ 小米账号</span></td><td><span class="tag ok">✅ 登录米家账号</span></td><td><span class="tag ok">✅ 已实现米家直连</span> 小米账号+密码登录（支持图形验证码与邮箱/手机验证码二次验证，可重新发送），走小米云 API；真机已验证登录、邮箱验证码与设备列表（2 个设备）</td></tr>
-            <tr><td class="fn">米家设备发现/列表</td><td><span class="tag ok">✅</span></td><td><span class="tag ok">✅</span></td><td><span class="tag ok">✅ 已实现</span> mi_list_devices（米家云 home/device_list，5 分钟缓存）；另保留 HA smart_home list</td></tr>
-            <tr><td class="fn">设备控制（灯/插座/空调/窗帘/扫地机/电视等）</td><td><span class="tag ok">✅</span></td><td><span class="tag ok">✅ 米家工具</span></td><td><span class="tag ok">✅ 已实现</span> 米家直连 mi_control（开关/状态/设亮度色温模式温度等，自动拉取 miot-spec 规格）+ 通用 mi_get_prop/mi_set_prop/mi_action；另有 HA 备用</td></tr>
-            <tr><td class="fn">设备状态查询</td><td><span class="tag ok">✅</span></td><td><span class="tag part">⚠️</span></td><td><span class="tag ok">✅ 已实现</span> mi_control status / mi_get_prop 读取米家设备属性</td></tr>
+            <tr><td class="fn">米家账号登录/绑定</td><td><span class="tag ok">✅ 小米账号</span></td><td><span class="tag ok">✅ 登录米家账号</span></td><td><span class="tag ok">✅ 已实现（独立模块 mi-home）</span> 小米账号+密码登录（支持图形验证码与邮箱/手机验证码二次验证，可重新发送），走小米云 API；真机已验证登录、邮箱验证码、设备列表（2 个设备）与 DS 小爱经模块服务调用</td></tr>
+            <tr><td class="fn">米家设备发现/列表</td><td><span class="tag ok">✅</span></td><td><span class="tag ok">✅</span></td><td><span class="tag ok">✅ 已实现</span> mi-home 主页小部件/全屏列表；mi_list_devices 经 PadDesk.invoke("mihome.devices.list")（米家云 home/device_list）；另保留 HA smart_home list</td></tr>
+            <tr><td class="fn">设备控制（灯/插座/空调/窗帘/扫地机/电视等）</td><td><span class="tag ok">✅</span></td><td><span class="tag ok">✅ 米家工具</span></td><td><span class="tag ok">✅ 已实现（未实测控制）</span> mi-home 设备详情常用控制（开关/亮度色温/温度/风速/模式，自动拉取 miot-spec 规格）+ 通用 mi_get_prop/mi_set_prop/mi_action；另有 HA 备用</td></tr>
+            <tr><td class="fn">设备状态查询</td><td><span class="tag ok">✅</span></td><td><span class="tag part">⚠️</span></td><td><span class="tag ok">✅ 已实现</span> mi-home 在线状态 / mi_control status / mi_get_prop 读取米家设备属性</td></tr>
             <tr><td class="fn">场景/自动化联动</td><td><span class="tag ok">✅ 米家 App</span></td><td><span class="tag part">⚠️ 工作流模拟</span></td><td><span class="tag p1">P1</span></td></tr>
             <tr><td class="fn">语音创建自动化/定时</td><td><span class="tag ok">✅</span></td><td><span class="tag ok">✅ 聊天建定时任务</span></td><td><span class="tag p1">P1</span></td></tr>
             <tr><td class="fn">红外遥控/蓝牙 Mesh/网关/Zigbee</td><td><span class="tag ok">✅ 部分带红外网关</span></td><td><span class="tag no">❌</span></td><td><span class="tag p2">P2 / 受硬件限制</span></td></tr>
@@ -289,7 +290,7 @@
       <h2>路线图</h2>
       <p class="sub">先做到旧版小爱“能用”，再用大模型、记忆、技能和工具逐步超越。</p>
       <div class="steps">
-        <div class="step"><span class="p">P0</span><span class="d"><b>首版可用（对标小爱核心）</b><span>已上真机：主页小部件 + 全屏聊天、流式对话与 Function Calling 工具循环、模型配置、人格、基础长期记忆、框架麦克风采集 + ASR 上传链路、云端 TTS 入口、音乐搜索/播放/控制、音量/静音、精确闹钟/倒计时/提醒、设备状态、打开网页、Home Assistant 智能家居桥接。待补：可用 ASR/TTS 服务配置、米家直连、备忘录/购物清单</span></span><span class="tag ok">大部分完成</span></div>
+        <div class="step"><span class="p">P0</span><span class="d"><b>首版可用（对标小爱核心）</b><span>已上真机：主页小部件 + 全屏聊天、流式对话与 Function Calling 工具循环、模型配置、人格、基础长期记忆、框架麦克风采集 + ASR 上传链路、云端 TTS 入口、音乐搜索/播放/控制、音量/静音、精确闹钟/倒计时/提醒、设备状态、打开网页、Home Assistant 智能家居桥接、独立米家模块 mi-home（登录/验证码/设备列表/控制界面 + 模块服务）。待补：可用 ASR/TTS 服务配置、米家设备控制实测、备忘录/购物清单</span></span><span class="tag ok">大部分完成</span></div>
         <div class="step"><span class="p">P1</span><span class="d"><b>近期完善</b><span>悬浮窗/胶囊、精确闹钟/后台保活、电量/位置/设备状态、浏览器/联网搜索、技能/快捷指令、定时任务、通知触发、文件沙箱、附件多模态、角色卡、记忆自动整理、备份导入导出、数据统计、连续语音对话</span></span><span class="tag part">计划</span></div>
         <div class="step"><span class="p">P2</span><span class="d"><b>逐步超越</b><span>唤醒词、声纹/多用户、儿童模式、多设备协同、工作流/子智能体/计划模式、MCP/REST/A2A、AI 生图/生视频/生语音、有声内容、白噪音/定时关闭、视频与投屏</span></span><span class="tag plan" style="color:var(--violet);border-color:rgba(167,139,250,.45)">慢慢补</span></div>
         <div class="step"><span class="p">✕</span><span class="d"><b>明确不做</b><span>Shizuku/Root、Ubuntu/终端/DSH、外观主题/字体/表情自定义、QQ 聊天图片检索、离线语音识别</span></span><span class="tag drop">不移植</span></div>
@@ -300,15 +301,20 @@
   <section id="start">
     <div class="wrap">
       <h2>快速开始</h2>
-      <p class="sub">PadDesk 0.7.1 已内置主页小部件模式与音量/闹钟/设备状态/浏览器/HTTP 代理（含 Cookie 透传）等通用能力，ai-widget 0.3.2 直接作为 web 模块安装。</p>
-      <pre># 部署模块到平板
+      <p class="sub">PadDesk 0.8.0 已内置主页小部件模式、音量/闹钟/设备状态/浏览器/HTTP 代理（含 Cookie 透传）与模块服务（provide/invoke）；ai-widget 0.4.0 与 mi-home 0.1.0 直接作为 web 模块安装。</p>
+      <pre># 部署模块到平板（PadDesk 0.8.0+）
 adb shell mkdir -p /sdcard/PadDesk/modules/ai-widget
 adb push ai-widget/. /sdcard/PadDesk/modules/ai-widget/
 
-# 重启 PadDesk 后，主页出现“DS 小爱”小部件
-# 点设置填写：BaseURL / API Key / 模型
+# 米家独立模块（可选）
+adb shell mkdir -p /sdcard/PadDesk/modules/mi-home
+adb push mi-home/. /sdcard/PadDesk/modules/mi-home/
+
+# 重启 PadDesk 后，主页出现“DS 小爱”和“米家”小部件
+# DS 小爱点设置填写：BaseURL / API Key / 模型
 # BaseURL 示例：http://192.168.1.148:3000/v1
-# 模型示例：deepseek/deepseek-v4-flash</pre>
+# 模型示例：deepseek/deepseek-v4-flash
+# 米家点“展开”登录小米账号</pre>
     </div>
   </section>
 </main>

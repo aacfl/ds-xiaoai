@@ -1,6 +1,20 @@
 # PadDesk 框架能力说明与后续扩展清单
 
-## 当前基线（0.7.1，基于 0.6.0 `2a08549` / 标签 `v0.6.0-baseline`）
+## 当前基线（0.8.0，基于 0.7.1；0.6.0 `2a08549` / 标签 `v0.6.0-baseline`）
+
+0.8.0 新增**模块服务机制**（不包含任何 AI/米家业务逻辑），让 web 模块之间可以互相提供和调用能力，已在平板（希沃 XP22A，Android 7.1.2）真机验证：
+
+- 模块清单 `provides: [{ id, version, description }]` 声明自己提供的能力；`requires: [{ id, versionRange, optional }]` 声明依赖的能力（复用已有 schema 字段）。
+- 注入的 `window.PadDesk` 新增：
+  - `PadDesk.provide(capability, handler)`：注册服务处理函数（参数 `args`，返回结果或 Promise），返回注销函数；注册后向 Shell 发送 `paddesk-service-register`。
+  - `PadDesk.invoke(capability, args)`：调用其它模块提供的能力（返回 Promise，85s 超时返回 `PAD-CAP-004`）。
+- Shell 作为服务代理：收到 `paddesk-service-request` 后校验调用方 `requires` 声明（`PAD-PRM-001`）→ 在 `moduleList` 中查找 `provides` 该能力且已安装/兼容的 web 模块（`PAD-CAP-001`）→ 复用已加载的 widget/fullscreen iframe，或通过 `/api/open?id=<id>&mode=service` 加载隐藏 iframe（1px 不可见），等待 provider 注册（`PAD-CAP-003`）→ 转发 `paddesk-service-call`，用 `paddesk-service-result` 返回结果或错误。
+- `LocalServer.handleOpen` 新增 `mode=service`（仅允许 `provides` 非空的模块，否则 `PAD-MOD-002`）；`/api/open` 的 mode 校验扩展为 `fullscreen|widget|service`。
+- 框架版本：`ModuleStore.FRAMEWORK_VERSION = "0.8.0"`，`versionCode 9`；`MANIFEST_SCHEMA_VERSION=1`、`API_LEVEL=1` 不变，向后兼容。
+
+`ai-widget` 0.4.0 与 `mi-home` 0.1.0 依赖 0.8.0 的模块服务，已在平板真机验证：mi-home 主页小部件显示设备列表（排插、空调插座），DS 小爱对话中 `mi_list_devices` 经 `PadDesk.invoke("mihome.devices.list")` 成功返回 2 个设备。
+
+## 0.7.1 新增的通用系统能力
 
 0.7.0 新增的通用系统能力（不包含任何 AI 业务逻辑），全部已在平板（希沃 XP22A，Android 7.1.2）实测：0.7.1 为 `system.http.request` 响应补充 `setCookie` 数组（保留全部 Set-Cookie 原始值），供米家账号登录等需要 Cookie 会话的接口使用。
 
