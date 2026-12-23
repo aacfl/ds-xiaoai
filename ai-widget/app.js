@@ -10,9 +10,12 @@
     model: "deepseek/deepseek-v4-flash",
     systemPrompt: "你是 DS 小爱，一个运行在旧平板上的中文语音助手。回答简洁、自然、先给结论；可以帮用户控制平板、播放音乐、控制智能设备。",
     memory: [],
+    asrProvider: "openai",
     asrModel: "whisper-1",
     asrBaseUrl: "",
     asrApiKey: "",
+    assemblyAiKey: "",
+    assemblyAiModel: "assemblyai-stt-3-7",
     tts: false,
     ttsBaseUrl: "",
     ttsApiKey: "",
@@ -1216,27 +1219,83 @@
     ["w-mic", "f-mic"].forEach((id) => { const b = $(id); if (b) b.classList.toggle("recording", !!on); });
   }
 
-  async function transcribe(blob, filename) {
-    const base = String(config.asrBaseUrl || config.baseUrl || "").replace(/\/+$/, "");
-    const key = config.asrApiKey || config.apiKey;
-    if (!base || !key) { toast("请先配置语音识别服务与 API Key"); setStatus("idle"); return; }
+  async function readErrorDetail(res) {
     try {
-      const fd = new FormData();
-      fd.append("file", blob, filename || "voice.wav");
-      fd.append("model", config.asrModel || "whisper-1");
-      fd.append("language", "zh");
-      const res = await fetch(base + "/audio/transcriptions", {
-        method: "POST",
-        headers: { "Authorization": "Bearer " + key },
-        body: fd
-      });
-      if (!res.ok) {
-        let detail = "";
-        try { detail = await res.text(); } catch (e) {}
-        throw new Error("HTTP " + res.status + (detail ? " · " + detail.slice(0, 120) : ""));
+      const text = await res.text();
+      try {
+        const j = JSON.parse(text);
+        return j.error || j.message || text;
+      } catch (e) { return text; }
+    } catch (e) { return ""; }
+  }
+
+  async function transcribeAssemblyAI(blob) {
+    const key = String(config.assemblyAiKey || "").trim();
+    if (!key) throw new Error("请先在设置中填写 AssemblyAI API Key");
+    const auth = { "Authorization": key };
+    const upRes = await fetch("https://api.assemblyai.com/v2/upload", {
+      method: "POST",
+      headers: Object.assign({ "Content-Type": "application/octet-stream" }, auth),
+      body: blob
+    });
+    if (!upRes.ok) {
+      const detail = await readErrorDetail(upRes);
+      throw new Error("上传失败 HTTP " + upRes.status + (detail ? " · " + String(detail).slice(0, 140) : ""));
+    }
+    const up = await upRes.json();
+    if (!up || !up.upload_url) throw new Error("上传失败：未返回 upload_url");
+    const model = String(config.assemblyAiModel || "assemblyai-stt-3-7").trim();
+    const trRes = await fetch("https://api.assemblyai.com/v2/transcript", {
+      method: "POST",
+      headers: Object.assign({ "Content-Type": "application/json" }, auth),
+      body: JSON.stringify({ audio_url: up.upload_url, speech_models: [model], language_code: "zh" })
+    });
+    if (!trRes.ok) {
+      const detail = await readErrorDetail(trRes);
+      throw new Error("创建转写失败 HTTP " + trRes.status + (detail ? " · " + String(detail).slice(0, 140) : ""));
+    }
+    const job = await trRes.json();
+    if (!job || !job.id) throw new Error("创建转写失败：未返回任务 id");
+    for (let i = 0; i < 80; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const pRes = await fetch("https://api.assemblyai.com/v2/transcript/" + encodeURIComponent(job.id), { headers: auth });
+      if (!pRes.ok) {
+        const detail = await readErrorDetail(pRes);
+        throw new Error("查询转写失败 HTTP " + pRes.status + (detail ? " · " + String(detail).slice(0, 140) : ""));
       }
-      const data = await res.json();
-      const text = (data && data.text ? data.text : "").trim();
+      const data = await pRes.json();
+      if (data.status === "completed") return String(data.text || "").trim();
+      if (data.status === "error") throw new Error(data.error || "AssemblyAI 转写失败");
+    }
+    throw new Error("AssemblyAI 识别超时");
+  }
+
+  async function transcribe(blob, filename) {
+    try {
+      let text = "";
+      if (String(config.asrProvider || "openai") === "assemblyai") {
+        toast("正在上传录音并识别…");
+        text = await transcribeAssemblyAI(blob);
+      } else {
+        const base = String(config.asrBaseUrl || config.baseUrl || "").replace(/\/+$/, "");
+        const key = config.asrApiKey || config.apiKey;
+        if (!base || !key) throw new Error("请先配置语音识别服务与 API Key");
+        const fd = new FormData();
+        fd.append("file", blob, filename || "voice.wav");
+        fd.append("model", config.asrModel || "whisper-1");
+        fd.append("language", "zh");
+        const res = await fetch(base + "/audio/transcriptions", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + key },
+          body: fd
+        });
+        if (!res.ok) {
+          const detail = await readErrorDetail(res);
+          throw new Error("HTTP " + res.status + (detail ? " · " + String(detail).slice(0, 120) : ""));
+        }
+        const data = await res.json();
+        text = (data && data.text ? data.text : "").trim();
+      }
       if (!text) throw new Error("没有识别到内容");
       setStatus("idle");
       const input = document.body.classList.contains("compact") ? $("w-input") : $("f-input");
@@ -1307,7 +1366,10 @@
       body.appendChild(field("系统提示词 / 人格", "m-system", config.systemPrompt, { multiline: true, rows: 4 }));
       body.appendChild(field("长期记忆（每条一行）", "m-memory", (config.memory || []).join("\n"), { multiline: true, rows: 4 }));
       body.appendChild(field("默认城市（天气）", "m-city", config.weatherCity, { placeholder: "北京" }));
-      body.appendChild(field("语音识别 BaseURL（留空同 BaseURL）", "m-asrbase", config.asrBaseUrl, { placeholder: "https://api.openai.com/v1" }));
+      body.appendChild(field("语音识别服务", "m-asrprovider", String(config.asrProvider || "openai") === "assemblyai" ? "AssemblyAI" : "OpenAI 兼容", { select: ["OpenAI 兼容", "AssemblyAI"], hint: "AssemblyAI 为预录转写：录完音后上传识别，按小时计费（$50 赠金约 238 小时 STT-3.7）" }));
+      body.appendChild(field("AssemblyAI API Key", "m-aai-key", config.assemblyAiKey, { password: true, placeholder: "AssemblyAI API Key" }));
+      body.appendChild(field("AssemblyAI 模型", "m-aai-model", config.assemblyAiModel || "assemblyai-stt-3-7", { select: ["assemblyai-stt-3-7", "universal-2"], hint: "assemblyai-stt-3-7 中文最准（$0.21/小时）；universal-2 更便宜（$0.15/小时）" }));
+      body.appendChild(field("语音识别 BaseURL（OpenAI 兼容，留空同 BaseURL）", "m-asrbase", config.asrBaseUrl, { placeholder: "https://api.openai.com/v1" }));
       body.appendChild(field("语音识别 API Key（留空同 API Key）", "m-asrkey", config.asrApiKey, { password: true }));
       body.appendChild(field("语音识别模型", "m-asr", config.asrModel, { placeholder: "whisper-1" }));
       body.appendChild(field("自动朗读回复", "m-tts", config.tts ? "开启" : "关闭", { row: true, select: ["关闭", "开启"] }));
@@ -1340,6 +1402,9 @@
       config.systemPrompt = ($("m-system").value || "").trim() || DEFAULT_CONFIG.systemPrompt;
       config.memory = ($("m-memory").value || "").split("\n").map((s) => s.trim()).filter(Boolean);
       config.weatherCity = ($("m-city").value || "").trim() || "北京";
+      config.asrProvider = $("m-asrprovider").value === "AssemblyAI" ? "assemblyai" : "openai";
+      config.assemblyAiKey = ($("m-aai-key").value || "").trim();
+      config.assemblyAiModel = ($("m-aai-model").value || "").trim() || "assemblyai-stt-3-7";
       config.asrBaseUrl = ($("m-asrbase").value || "").trim();
       config.asrApiKey = ($("m-asrkey").value || "").trim();
       config.asrModel = ($("m-asr").value || "").trim() || "whisper-1";

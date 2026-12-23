@@ -2,7 +2,7 @@
 
 PadDesk 的 AI 主页小部件模块（`web` 类型），目标是对标并逐步超越旧版小爱音箱。
 
-## 当前版本 0.4.0（需要 PadDesk 0.8.0+）
+## 当前版本 0.4.1（需要 PadDesk 0.8.0+）
 
 > 0.4.0 起米家能力拆分为独立模块 **mi-home**（仓库 [`aacfl/ds-mihome`](https://github.com/aacfl/ds-mihome)），与本模块分开更新；本模块通过 PadDesk 0.8.0 的模块服务（`PadDesk.invoke`）调用它，`manifest.json` 中以 `requires`（optional）声明依赖。未安装 mi-home 时其它功能不受影响。
 
@@ -12,7 +12,10 @@ PadDesk 的 AI 主页小部件模块（`web` 类型），目标是对标并逐�
 - 长期记忆：设置里编辑 + 对话中 `remember` / `forget_memory` 工具自动写入
 - 多会话：新建、切换、本地保存；用量统计（工具 / tokens / 耗时）
 - 语音：
-  - 录音：PadDesk 框架麦克风采集（16k 单声道 PCM → WAV）→ OpenAI 兼容 ASR `/audio/transcriptions`，框架不可用时回退浏览器录音
+  - 录音：PadDesk 框架麦克风采集（16k 单声道 PCM → WAV），框架不可用时回退浏览器录音
+  - 语音识别服务可选：
+    - OpenAI 兼容 `/audio/transcriptions`（默认，可配 BaseURL / API Key / 模型）
+    - AssemblyAI 预录识别（设置中选「AssemblyAI」，填 API Key，模型可选 `assemblyai-stt-3-7` $0.21/小时 或 `universal-2` $0.15/小时）：上传录音 → 创建 transcript → 轮询结果；$50 新账户赠金不过期
   - 朗读：云端 TTS（OpenAI 兼容 `/audio/speech`，可配模型/音色/语速）→ `media.playback.start` 播放；未配置时回退框架 `media.tts.speak` / 浏览器 `speechSynthesis`
 - 工具（由模型自动调用）：
   - 时间/天气：`get_time`、`get_weather`（Open-Meteo，免 Key，当前天气 + 未来三天）
