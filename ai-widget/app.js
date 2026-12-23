@@ -26,7 +26,9 @@
     musicApiBase: "",
     haUrl: "",
     haToken: "",
-    toolsEnabled: true
+    toolsEnabled: true,
+    wakeEnabled: false,
+    wakeSensitivity: 2
   };
 
   let config = Object.assign({}, DEFAULT_CONFIG);
@@ -44,7 +46,8 @@
     music: { sessionId: null, song: null, playlist: [], index: -1, lastResults: [], query: "", playing: false, paused: false },
     ttsSessionId: null,
     systemTtsActive: false,
-    rec: { active: false, sessionId: null, streamId: null, pcm: [], sampleRate: 16000, timer: null, busy: false }
+    rec: { active: false, sessionId: null, streamId: null, pcm: [], sampleRate: 16000, timer: null, busy: false, auto: false, vad: null, vadNoSpeech: false },
+    wake: { lastTriggerAt: 0, applying: false }
   };
 
   function uid() {
@@ -1111,24 +1114,76 @@
       if (!rec.active) return;
       try {
         const r = await PadDesk.stream.read(rec.streamId);
-        if (rec.active && r && r.data) rec.pcm.push(b64ToBytes(r.data));
+        if (rec.active && r && r.data) {
+          const chunk = b64ToBytes(r.data);
+          rec.pcm.push(chunk);
+          if (rec.auto && rec.vad) processVad(chunk);
+        }
       } catch (e) {}
       if (rec.active) scheduleMicPoll();
     }, 50);
   }
 
-  function beginMicSession(rec, r) {
+  function beginMicSession(rec, r, auto) {
     rec.active = true;
     rec.sessionId = r.sessionId;
     rec.lastSessionId = r.sessionId;
     rec.streamId = r.streamId;
     rec.sampleRate = r.sampleRate || 16000;
     rec.pcm = [];
+    rec.auto = !!auto;
+    rec.vadNoSpeech = false;
+    rec.vad = auto ? { active: true, startAt: Date.now(), speechStarted: false, lastVoiceAt: 0, floor: 100000, loudFrames: 0 } : null;
     recording = true;
     setMicState(true);
     setStatus("speaking");
-    toast("正在录音，再点一次结束");
+    toast(auto ? "我在，请说" : "正在录音，再点一次结束");
     scheduleMicPoll();
+  }
+
+  function pcmRms(bytes) {
+    const n = Math.floor(bytes.length / 2);
+    if (!n) return 0;
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      const v = (bytes[2 * i] | (bytes[2 * i + 1] << 8)) << 16 >> 16;
+      sum += v * v;
+    }
+    return Math.sqrt(sum / n);
+  }
+
+  function processVad(bytes) {
+    const rec = toolState.rec;
+    const v = rec.vad;
+    if (!v || !v.active || !rec.active) return;
+    const rms = pcmRms(bytes);
+    if (rms < v.floor) v.floor = rms;
+    const th = Math.max(350, v.floor * 2.2);
+    const now = Date.now();
+    if (rms > th) {
+      v.loudFrames++;
+      if (v.loudFrames >= 2) {
+        v.speechStarted = true;
+        v.lastVoiceAt = now;
+      }
+    } else {
+      v.loudFrames = 0;
+    }
+    if (v.speechStarted && now - v.lastVoiceAt > 1200) {
+      v.active = false;
+      stopRecording();
+      return;
+    }
+    if (!v.speechStarted && now - v.startAt > 5000) {
+      v.active = false;
+      rec.vadNoSpeech = true;
+      stopRecording();
+      return;
+    }
+    if (now - v.startAt > 12000) {
+      v.active = false;
+      stopRecording();
+    }
   }
 
   async function toggleRecording() {
@@ -1141,7 +1196,7 @@
       const micArgs = { sampleRate: 16000, channels: 1, frameMs: 100 };
       try {
         const r = await cap("media.microphone.start", micArgs);
-        beginMicSession(rec, r);
+        beginMicSession(rec, r, false);
         return;
       } catch (e) {
         const code = e && e.code;
@@ -1155,7 +1210,7 @@
             try { await cap("media.microphone.stop", { sessionId: stale }); } catch (e2) {}
             try {
               const r2 = await cap("media.microphone.start", micArgs);
-              beginMicSession(rec, r2);
+              beginMicSession(rec, r2, false);
               return;
             } catch (e3) {
               toast("麦克风正被占用，请稍后重试");
@@ -1213,12 +1268,22 @@
       }
       const pcmChunks = rec.pcm;
       const sampleRate = rec.sampleRate || 16000;
+      const wasAuto = rec.auto;
+      const noSpeech = rec.vadNoSpeech;
       rec.sessionId = null; rec.streamId = null; rec.pcm = [];
+      rec.auto = false; rec.vad = null; rec.vadNoSpeech = false;
       let total = 0;
       pcmChunks.forEach((c) => { total += c.length; });
-      if (total < 3200) {
-        toast("录音太短，请说完后再点结束");
+      if (wasAuto && noSpeech) {
+        toast("没有听到说话");
         setStatus("idle");
+        resumeWake();
+        return;
+      }
+      if (total < 3200) {
+        toast(wasAuto ? "没有听到说话" : "录音太短，请说完后再点结束");
+        setStatus("idle");
+        if (wasAuto) resumeWake();
         return;
       }
       const merged = new Uint8Array(total);
@@ -1234,6 +1299,75 @@
     recording = false;
     setMicState(false);
     setStatus("idle");
+  }
+
+  function wakeThreshold() {
+    const s = Number(config.wakeSensitivity || 2);
+    if (s <= 1) return 0.35;
+    if (s >= 3) return 0.15;
+    return 0.25;
+  }
+
+  async function applyWakeConfig() {
+    if (!window.PadDesk || !PadDesk.capability) return;
+    try {
+      if (config.wakeEnabled) {
+        await cap("voice.wakeword.start", { threshold: wakeThreshold() });
+      } else {
+        await cap("voice.wakeword.stop", {});
+      }
+    } catch (e) {
+      if (config.wakeEnabled) {
+        const code = e && e.code;
+        if (code === "PAD-PRM-001" || code === "PAD-PRM-002") toast("语音唤醒需要先授予「语音唤醒」权限");
+        else if (code === "PAD-CAP-001") toast("当前框架不支持语音唤醒（需 0.14.0+）");
+        else toast("语音唤醒启动失败：" + capMsg(e));
+      }
+    }
+  }
+
+  function resumeWake() {
+    if (!config.wakeEnabled) return;
+    if (!window.PadDesk || !PadDesk.capability) return;
+    if (toolState.rec.active) return;
+    cap("voice.wakeword.resume", {}).catch(() => {});
+  }
+
+  async function onWakeDetected(payload) {
+    if (!config.wakeEnabled) return;
+    const now = Date.now();
+    if (now - toolState.wake.lastTriggerAt < 1500) return;
+    toolState.wake.lastTriggerAt = now;
+    if (recording || toolState.rec.active) return;
+    if (generating) {
+      toast("正在回复中，请稍候");
+      resumeWake();
+      return;
+    }
+    const rec = toolState.rec;
+    const micArgs = { sampleRate: 16000, channels: 1, frameMs: 100 };
+    try {
+      const r = await cap("media.microphone.start", micArgs);
+      beginMicSession(rec, r, true);
+    } catch (e) {
+      const code = e && e.code;
+      if (code === "PAD-PRM-001") toast("麦克风权限未授予");
+      else if (code === "PAD-MED-002") {
+        const stale = rec.sessionId || rec.lastSessionId;
+        if (stale) {
+          try { await cap("media.microphone.stop", { sessionId: stale }); } catch (e2) {}
+          try {
+            const r2 = await cap("media.microphone.start", micArgs);
+            beginMicSession(rec, r2, true);
+            return;
+          } catch (e3) {}
+        }
+        toast("麦克风正被占用，请稍后重试");
+      } else {
+        toast("麦克风启动失败：" + capMsg(e));
+      }
+      resumeWake();
+    }
   }
 
   function releaseMedia() {
@@ -1328,9 +1462,11 @@
       const input = document.body.classList.contains("compact") ? $("w-input") : $("f-input");
       if (input) input.value = "";
       sendMessage(text);
+      setTimeout(resumeWake, 1500);
     } catch (e) {
       setStatus("idle");
       toast("语音识别失败：" + capMsg(e));
+      resumeWake();
     }
   }
 
@@ -1399,6 +1535,8 @@
       body.appendChild(field("语音识别 BaseURL（OpenAI 兼容，留空同 BaseURL）", "m-asrbase", config.asrBaseUrl, { placeholder: "https://api.openai.com/v1" }));
       body.appendChild(field("语音识别 API Key（留空同 API Key）", "m-asrkey", config.asrApiKey, { password: true }));
       body.appendChild(field("语音识别模型", "m-asr", config.asrModel, { placeholder: "whisper-1" }));
+      body.appendChild(field("语音唤醒（离线，说“小爱同学”）", "m-wake", config.wakeEnabled ? "开启" : "关闭", { select: ["关闭", "开启"], hint: "开启后由框架前台服务离线监听唤醒词；唤醒后自动录音，说完静音约 1 秒自动结束并识别。需要授予「语音唤醒」权限" }));
+      body.appendChild(field("唤醒灵敏度", "m-wake-sens", ["低", "中", "高"][Math.max(0, Math.min(2, Number(config.wakeSensitivity || 2) - 1))], { select: ["低", "中", "高"], hint: "高灵敏度更容易唤醒，也更容易误唤醒" }));
       body.appendChild(field("自动朗读回复", "m-tts", config.tts ? "开启" : "关闭", { row: true, select: ["关闭", "开启"] }));
       body.appendChild(field("朗读 BaseURL（可选，OpenAI 兼容 /audio/speech）", "m-ttsbase", config.ttsBaseUrl, { placeholder: "https://api.openai.com/v1" }));
       body.appendChild(field("朗读 API Key", "m-ttskey", config.ttsApiKey, { password: true }));
@@ -1435,6 +1573,8 @@
       config.asrBaseUrl = ($("m-asrbase").value || "").trim();
       config.asrApiKey = ($("m-asrkey").value || "").trim();
       config.asrModel = ($("m-asr").value || "").trim() || "whisper-1";
+      config.wakeEnabled = $("m-wake").value === "开启";
+      config.wakeSensitivity = ["低", "中", "高"].indexOf($("m-wake-sens").value) + 1 || 2;
       config.tts = $("m-tts").value === "开启";
       config.ttsBaseUrl = ($("m-ttsbase").value || "").trim();
       config.ttsApiKey = ($("m-ttskey").value || "").trim();
@@ -1444,6 +1584,7 @@
       config.haUrl = ($("m-haurl").value || "").trim();
       config.haToken = ($("m-hatoken").value || "").trim();
       await saveConfig();
+      await applyWakeConfig();
       toast("设置已保存");
     }
     $("modal").classList.add("hidden");
@@ -1518,8 +1659,10 @@
     renderWidgetReply();
     setStatus("idle");
     ensurePermissions();
+    if (config.wakeEnabled) applyWakeConfig();
     if (window.PadDesk && PadDesk.events && PadDesk.events.on) {
       try {
+        PadDesk.events.on("core.voice.wakeword.detected", (payload) => { onWakeDetected(payload); });
         PadDesk.events.on("core.media.playback.completed", (payload) => {
           if (!payload) return;
           if (toolState.ttsSessionId && payload.sessionId === toolState.ttsSessionId) {

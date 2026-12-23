@@ -2,7 +2,7 @@
 
 PadDesk 的 AI 主页小部件模块（`web` 类型），目标是对标并逐步超越旧版小爱音箱。
 
-## 当前版本 0.4.2（需要 PadDesk 0.8.0+）
+## 当前版本 0.5.0（需要 PadDesk 0.14.0+）
 
 > 0.4.0 起米家能力拆分为独立模块 **mi-home**（仓库 [`aacfl/ds-mihome`](https://github.com/aacfl/ds-mihome)），与本模块分开更新；本模块通过 PadDesk 0.8.0 的模块服务（`PadDesk.invoke`）调用它，`manifest.json` 中以 `requires`（optional）声明依赖。未安装 mi-home 时其它功能不受影响。
 
@@ -12,7 +12,8 @@ PadDesk 的 AI 主页小部件模块（`web` 类型），目标是对标并逐�
 - 长期记忆：设置里编辑 + 对话中 `remember` / `forget_memory` 工具自动写入
 - 多会话：新建、切换、本地保存；用量统计（工具 / tokens / 耗时）
 - 语音：
-  - 录音：PadDesk 框架麦克风采集（16k 单声道 PCM → WAV），框架不可用时回退浏览器录音
+  - 离线语音唤醒（PadDesk 0.14.0+）：框架前台服务用 sherpa-onnx 中文 KWS 离线监听唤醒词“小爱同学”，命中后推送 `core.voice.wakeword.detected`；本模块收到后自动录音，静音约 1 秒自动结束并识别，回复完成后调用 `voice.wakeword.resume` 恢复监听。设置中可开关并选低/中/高灵敏度（默认关闭；首次开启时需允许 `core.voice.wakeword` 权限）
+  - 录音：PadDesk 框架麦克风采集（16k 单声道 PCM → WAV）；框架不可用时回退浏览器录音
   - 语音识别服务可选：
     - OpenAI 兼容 `/audio/transcriptions`（默认，可配 BaseURL / API Key / 模型）
     - AssemblyAI 预录识别（设置中选「AssemblyAI」，填 API Key，模型可选 `assemblyai-stt-3-7` $0.21/小时 或 `universal-2` $0.15/小时）：上传录音 → 创建 transcript → 轮询结果；$50 新账户赠金不过期
@@ -31,7 +32,7 @@ PadDesk 的 AI 主页小部件模块（`web` 类型），目标是对标并逐�
   - 智能家居（备用）：`smart_home`（Home Assistant REST：list / call，需在设置填 HA 地址与长期访问令牌）
   - 网页：`open_url`（框架 `system.browser.open`）
   - 记忆：`remember`、`forget_memory`
-- 权限全部复用 PadDesk Bridge（`PadDesk.capability.invoke` / `PadDesk.config` / `PadDesk.visibility` / `PadDesk.events`）
+- 权限全部复用 PadDesk Bridge（`PadDesk.capability.invoke` / `PadDesk.config` / `PadDesk.visibility` / `PadDesk.events`）；0.5.0 新增 `core.voice.wakeword`（语音唤醒）
 
 ## 安装到平板
 
@@ -62,4 +63,4 @@ adb push ai-widget/. /sdcard/PadDesk/modules/ai-widget/
 - 联网搜索、翻译/计算/单位换算专用工具、天气扩展
 - 音乐进度/歌词/封面、定时关闭
 - 数据统计汇总、导出/备份、角色卡、记忆自动整理
-- 悬浮窗、通知监听、后台保活、唤醒词（框架/原生插件）
+- 悬浮窗、通知监听、后台保活、自定义唤醒词设置（当前唤醒词由框架打包固定为“小爱同学”）
