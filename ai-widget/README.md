@@ -2,7 +2,7 @@
 
 PadDesk 的 AI 主页小部件模块（`web` 类型），目标是对标并逐步超越旧版小爱音箱。
 
-## 当前版本 0.5.0（需要 PadDesk 0.14.0+）
+## 当前版本 0.5.1（需要 PadDesk 0.14.0+）
 
 > 0.4.0 起米家能力拆分为独立模块 **mi-home**（仓库 [`aacfl/ds-mihome`](https://github.com/aacfl/ds-mihome)），与本模块分开更新；本模块通过 PadDesk 0.8.0 的模块服务（`PadDesk.invoke`）调用它，`manifest.json` 中以 `requires`（optional）声明依赖。未安装 mi-home 时其它功能不受影响。
 
@@ -12,7 +12,7 @@ PadDesk 的 AI 主页小部件模块（`web` 类型），目标是对标并逐�
 - 长期记忆：设置里编辑 + 对话中 `remember` / `forget_memory` 工具自动写入
 - 多会话：新建、切换、本地保存；用量统计（工具 / tokens / 耗时）
 - 语音：
-  - 离线语音唤醒（PadDesk 0.14.0+）：框架前台服务用 sherpa-onnx 中文 KWS 离线监听唤醒词“小爱同学”，命中后推送 `core.voice.wakeword.detected`；本模块收到后自动录音，静音约 1 秒自动结束并识别，回复完成后调用 `voice.wakeword.resume` 恢复监听。设置中可开关并选低/中/高灵敏度（默认关闭；首次开启时需允许 `core.voice.wakeword` 权限）
+  - 离线语音唤醒（PadDesk 0.14.0+）：框架前台服务用 sherpa-onnx 中文 KWS 离线监听唤醒词“小爱同学”，命中后推送 `core.voice.wakeword.detected`；本模块收到后先随机播放内置应答语音（在呢 / 我在 / 我在呢 / 怎么啦 / 请讲 / 你说吧，文件在 `sounds/`），播完再自动录音，静音约 1 秒自动结束并识别，回复完成后调用 `voice.wakeword.resume` 恢复监听。设置中可开关并选低/中/高灵敏度（默认关闭；首次开启时需允许 `core.voice.wakeword` 权限）
   - 录音：PadDesk 框架麦克风采集（16k 单声道 PCM → WAV）；框架不可用时回退浏览器录音
   - 语音识别服务可选：
     - OpenAI 兼容 `/audio/transcriptions`（默认，可配 BaseURL / API Key / 模型）
@@ -32,7 +32,7 @@ PadDesk 的 AI 主页小部件模块（`web` 类型），目标是对标并逐�
   - 智能家居（备用）：`smart_home`（Home Assistant REST：list / call，需在设置填 HA 地址与长期访问令牌）
   - 网页：`open_url`（框架 `system.browser.open`）
   - 记忆：`remember`、`forget_memory`
-- 权限全部复用 PadDesk Bridge（`PadDesk.capability.invoke` / `PadDesk.config` / `PadDesk.visibility` / `PadDesk.events`）；0.5.0 新增 `core.voice.wakeword`（语音唤醒）
+- 权限全部复用 PadDesk Bridge（`PadDesk.capability.invoke` / `PadDesk.config` / `PadDesk.visibility` / `PadDesk.events`）；0.5.1 新增 `core.voice.wakeword`（语音唤醒）
 
 ## 安装到平板
 

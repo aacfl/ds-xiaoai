@@ -47,8 +47,18 @@
     ttsSessionId: null,
     systemTtsActive: false,
     rec: { active: false, sessionId: null, streamId: null, pcm: [], sampleRate: 16000, timer: null, busy: false, auto: false, vad: null, vadNoSpeech: false },
-    wake: { lastTriggerAt: 0, applying: false }
+    wake: { lastTriggerAt: 0, applying: false, prompt: "" }
   };
+
+  const WAKE_REPLIES = [
+    { file: "sounds/zaile.mp3", label: "在呢" },
+    { file: "sounds/wozai.mp3", label: "我在" },
+    { file: "sounds/wozaine.mp3", label: "我在呢" },
+    { file: "sounds/zenmele.mp3", label: "怎么啦" },
+    { file: "sounds/qingjiang.mp3", label: "请讲" },
+    { file: "sounds/ni_shuo.mp3", label: "你说吧" }
+  ];
+  let lastWakeReply = -1;
 
   function uid() {
     return "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -1137,7 +1147,7 @@
     recording = true;
     setMicState(true);
     setStatus("speaking");
-    toast(auto ? "我在，请说" : "正在录音，再点一次结束");
+    toast(auto ? ((toolState.wake.prompt || "我在") + "，请说") : "正在录音，再点一次结束");
     scheduleMicPoll();
   }
 
@@ -1333,6 +1343,28 @@
     cap("voice.wakeword.resume", {}).catch(() => {});
   }
 
+  async function playWakeFeedback() {
+    if (!WAKE_REPLIES.length) return;
+    let idx = Math.floor(Math.random() * WAKE_REPLIES.length);
+    if (WAKE_REPLIES.length > 1 && idx === lastWakeReply) idx = (idx + 1) % WAKE_REPLIES.length;
+    lastWakeReply = idx;
+    const item = WAKE_REPLIES[idx];
+    toolState.wake.prompt = item.label;
+    toast(item.label);
+    let delayMs = 150;
+    try {
+      const res = await fetch(item.file, { cache: "force-cache" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const buf = await res.arrayBuffer();
+      const b64 = bytesToB64(new Uint8Array(buf));
+      const out = await cap("media.playback.start", { dataBase64: b64, extension: "mp3", volume: 1.0 });
+      delayMs = (out && out.durationMs ? out.durationMs : 700) + 100;
+    } catch (e) {
+      delayMs = 150;
+    }
+    await new Promise((r) => setTimeout(r, delayMs));
+  }
+
   async function onWakeDetected(payload) {
     if (!config.wakeEnabled) return;
     const now = Date.now();
@@ -1345,6 +1377,8 @@
       return;
     }
     const rec = toolState.rec;
+    await playWakeFeedback();
+    if (recording || toolState.rec.active) return;
     const micArgs = { sampleRate: 16000, channels: 1, frameMs: 100 };
     try {
       const r = await cap("media.microphone.start", micArgs);
