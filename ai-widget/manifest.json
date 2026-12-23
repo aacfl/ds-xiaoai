@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "ai-widget",
   "name": "DS 小爱",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "minFramework": "0.8.0",
   "description": "PadDesk 主页 AI 小部件：流式对话、工具调用、语音（OpenAI 兼容 / AssemblyAI 预录识别）、音乐、天气、闹钟、设备控制与长期记忆（米家由独立模块 mi-home 提供）",
   "type": "web",

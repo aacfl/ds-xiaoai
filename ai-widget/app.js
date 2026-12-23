@@ -1117,6 +1117,20 @@
     }, 50);
   }
 
+  function beginMicSession(rec, r) {
+    rec.active = true;
+    rec.sessionId = r.sessionId;
+    rec.lastSessionId = r.sessionId;
+    rec.streamId = r.streamId;
+    rec.sampleRate = r.sampleRate || 16000;
+    rec.pcm = [];
+    recording = true;
+    setMicState(true);
+    setStatus("speaking");
+    toast("正在录音，再点一次结束");
+    scheduleMicPoll();
+  }
+
   async function toggleRecording() {
     if (recording) {
       stopRecording();
@@ -1124,22 +1138,35 @@
     }
     const rec = toolState.rec;
     if (window.PadDesk && PadDesk.capability) {
+      const micArgs = { sampleRate: 16000, channels: 1, frameMs: 100 };
       try {
-        const r = await cap("media.microphone.start", { sampleRate: 16000, channels: 1, frameMs: 100 });
-        rec.active = true; rec.sessionId = r.sessionId; rec.streamId = r.streamId;
-        rec.sampleRate = r.sampleRate || 16000; rec.pcm = [];
-        recording = true;
-        setMicState(true);
-        setStatus("speaking");
-        toast("正在录音，再点一次结束");
-        scheduleMicPoll();
+        const r = await cap("media.microphone.start", micArgs);
+        beginMicSession(rec, r);
         return;
       } catch (e) {
-        if (e && e.code === "PAD-PRM-001") {
+        const code = e && e.code;
+        if (code === "PAD-PRM-001") {
           toast("麦克风权限未授予");
           return;
         }
-        /* 框架麦克风不可用时尝试网页录音 */
+        if (code === "PAD-MED-002") {
+          const stale = rec.sessionId || rec.lastSessionId;
+          if (stale) {
+            try { await cap("media.microphone.stop", { sessionId: stale }); } catch (e2) {}
+            try {
+              const r2 = await cap("media.microphone.start", micArgs);
+              beginMicSession(rec, r2);
+              return;
+            } catch (e3) {
+              toast("麦克风正被占用，请稍后重试");
+              return;
+            }
+          }
+          toast("麦克风正被占用，请稍后重试");
+          return;
+        }
+        toast("麦克风启动失败：" + capMsg(e));
+        return;
       }
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
@@ -1190,7 +1217,7 @@
       let total = 0;
       pcmChunks.forEach((c) => { total += c.length; });
       if (total < 3200) {
-        toast("录音太短");
+        toast("录音太短，请说完后再点结束");
         setStatus("idle");
         return;
       }

@@ -2,7 +2,7 @@
 
 PadDesk 的 AI 主页小部件模块（`web` 类型），目标是对标并逐步超越旧版小爱音箱。
 
-## 当前版本 0.4.1（需要 PadDesk 0.8.0+）
+## 当前版本 0.4.2（需要 PadDesk 0.8.0+）
 
 > 0.4.0 起米家能力拆分为独立模块 **mi-home**（仓库 [`aacfl/ds-mihome`](https://github.com/aacfl/ds-mihome)），与本模块分开更新；本模块通过 PadDesk 0.8.0 的模块服务（`PadDesk.invoke`）调用它，`manifest.json` 中以 `requires`（optional）声明依赖。未安装 mi-home 时其它功能不受影响。
 
